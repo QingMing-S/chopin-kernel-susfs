@@ -623,6 +623,16 @@ jobs:
         run: |
           MERGE_CONFIG_FILES=("vendor/debugfs.config" "vendor/lahaina_QGKI.config")
           export PATH=$GITHUB_WORKSPACE/clang-custom/bin:$PATH
+          # BUILD uses CC="ccache clang". If ccache is missing every cc-option probe
+          # fails and the kernel reports a misleading "-fstack-protector-strong not
+          # supported by compiler" error, so install it and print the whole chain.
+          command -v ccache >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq ccache >/dev/null; }
+          echo "=== ccache: $(command -v ccache || echo MISSING)"
+          (ccache --version 2>&1 | head -n1) || true
+          echo "=== clang : $(command -v clang || echo MISSING)"
+          (clang --version 2>&1 | head -n3) || true
+          echo "=== probe-clang : $(clang -fstack-protector-strong -Werror -S -o /dev/null -xc /dev/null >/dev/null 2>&1 && echo OK || echo FAIL)"
+          echo "=== probe-ccache: $(ccache clang -fstack-protector-strong -Werror -S -o /dev/null -xc /dev/null >/dev/null 2>&1 && echo OK || echo FAIL)"
           cd $GITHUB_WORKSPACE/device_kernel/
           if [ -z "${{ env.GCC_32 }}" ] && [ -z "${{ env.GCC_64 }}" ]; then
             make CC="ccache clang" O=out ARCH=arm64 ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} ${{ env.DEFCONFIG_NAME }}
