@@ -654,6 +654,11 @@ jobs:
           # .weak memcpy + ENTRY(memcpy) is a weak->global binding upgrade that
           # LLVM MC rejects ("changed binding to STB_GLOBAL").
           python3 /tmp/Patches/Fix/fix_lib_asm_weak.py $GITHUB_WORKSPACE/device_kernel || true
+          # Vendor dts folder (k6893v1_64/) is absent from the OSS drop, so `make dtbs`
+          # is fatal. The stock boot carries a pure Image.gz (no appended FDT); the DTB
+          # lives in the dtbo partition, so only Image.gz is needed.
+          python3 /tmp/Patches/Fix/fix_build_target.py $GITHUB_WORKSPACE/device_kernel || true
+          grep -n "^all:" $GITHUB_WORKSPACE/device_kernel/arch/arm64/Makefile || true
           # clang IAS cannot parse GNU-as macro syntax ".macro name, arg=default"
           # (kernel 4.14 vdso gettimeofday.S uses it -> "too many positional arguments").
           # Rewrite macro definition + call sites to plain positional form.
