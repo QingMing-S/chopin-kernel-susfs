@@ -655,6 +655,11 @@ jobs:
           # Rewrite macro definition + call sites to plain positional form.
           python3 /tmp/Patches/Fix/fix_vdso_asm.py $GITHUB_WORKSPACE/device_kernel || true
           grep -n "clock_gettime_return" $GITHUB_WORKSPACE/device_kernel/arch/arm64/kernel/vdso/gettimeofday.S || true
+          # clang IAS also mis-sizes 128-bit literal loads (ldr qN, =imm) and fails with
+          # "literal value out of range for directive". Rewrite as a pool load.
+          python3 /tmp/Patches/Fix/fix_aes_literal.py $GITHUB_WORKSPACE/device_kernel || true
+          echo "=== remaining 128-bit literal loads in tree (audit only) ==="
+          grep -rn --include=*.S -E "ldr[[:space:]]+q[0-9]+,[[:space:]]*=0x" $GITHUB_WORKSPACE/device_kernel || echo "=== none"
           cd $GITHUB_WORKSPACE/device_kernel/
           if [ -z "${{ env.GCC_32 }}" ] && [ -z "${{ env.GCC_64 }}" ]; then
             make CC="clang" O=out ARCH=arm64 ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} ${{ env.DEFCONFIG_NAME }}
