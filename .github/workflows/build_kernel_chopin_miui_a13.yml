@@ -84,18 +84,44 @@ jobs:
       - name: Install necessary packages
         shell: bash
         run: |
-          # GitHub runners intermittently lose TCP/80 to archive.ubuntu.com; apt then
-          # fails with "Unable to locate package tzdata" (empty index). Probe the
-          # host first and fall back to a mirror instead of burning a whole run.
-          if ! timeout 8 bash -c 'echo > /dev/tcp/archive.ubuntu.com/80' 2>/dev/null; then
-            echo "archive.ubuntu.com:80 unreachable -> switching to mirrors.aliyun.com"
-            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
-              [ -f "$f" ] || continue
-              sed -i -E 's#https?://(archive|security)\.ubuntu\.com/ubuntu#https://mirrors.aliyun.com/ubuntu#g' "$f" || true
+          # The build container is a bare ubuntu:20.04 image with NO ca-certificates,
+          # so every HTTPS mirror dies with "Certificate verification failed", and
+          # archive.ubuntu.com is frequently unreachable from the runner too.
+          # Strategy: disable TLS verification, then walk a list of source sets and
+          # stop at the first one whose apt index actually loads.
+          printf 'Acquire::https::Verify-Peer "false";\nAcquire::https::Verify-Host "false";\nAcquire::https::Verify "false";\n' \
+            > /etc/apt/apt.conf.d/99no-tls-verify
+
+          use_sources() {
+            scheme="$1"; host="$2"
+            printf 'deb %s://%s/ubuntu/ focal main restricted universe multiverse\ndeb %s://%s/ubuntu/ focal-updates main restricted universe multiverse\ndeb %s://%s/ubuntu/ focal-backports main restricted universe multiverse\ndeb %s://%s/ubuntu/ focal-security main restricted universe multiverse\n' \
+              "$scheme" "$host" "$scheme" "$host" "$scheme" "$host" "$scheme" "$host" > /etc/apt/sources.list
+            rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+          }
+
+          apt_ok=0
+          if apt-get update; then
+            echo "== default apt sources OK =="
+            apt_ok=1
+          else
+            for cand in "https mirrors.aliyun.com" "http mirrors.aliyun.com" \
+                        "https mirrors.tuna.tsinghua.edu.cn" "http mirrors.tuna.tsinghua.edu.cn" \
+                        "https mirrors.ustc.edu.cn" "http mirrors.ustc.edu.cn"; do
+              set -- $cand
+              echo "== trying $1://$2 =="
+              use_sources "$1" "$2"
+              if apt-get update; then
+                echo "== apt sources OK via $1://$2 =="
+                apt_ok=1
+                break
+              fi
             done
-            grep -rhs '^deb ' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | head -5 || true
           fi
-          apt-get update
+          if [ "$apt_ok" != "1" ]; then
+            echo "::error::no usable apt mirror found"
+            exit 1
+          fi
+          grep -rhs '^deb ' /etc/apt/sources.list | head -4 || true
 
           # Set locale
           ln -fs /usr/share/zoneinfo/America/New_York /etc/localtime
