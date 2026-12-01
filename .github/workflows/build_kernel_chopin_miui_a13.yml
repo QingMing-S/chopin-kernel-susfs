@@ -667,6 +667,8 @@ jobs:
           # BFD ld tolerates an object listed both standalone and inside a composite
           # module; ld.lld reports duplicate symbols at final link.
           python3 /tmp/Patches/Fix/fix_dupe_objs.py $GITHUB_WORKSPACE/device_kernel || true
+          # clang folds "%s" formatting into stpcpy(), which 4.14 does not have.
+          python3 /tmp/Patches/Fix/fix_stpcpy.py $GITHUB_WORKSPACE/device_kernel || true
           # clang IAS cannot parse GNU-as macro syntax ".macro name, arg=default"
           # (kernel 4.14 vdso gettimeofday.S uses it -> "too many positional arguments").
           # Rewrite macro definition + call sites to plain positional form.
