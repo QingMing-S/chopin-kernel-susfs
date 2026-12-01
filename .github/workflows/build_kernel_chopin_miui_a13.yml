@@ -649,7 +649,11 @@ jobs:
           # -mlittle-endian, so every -c compile fails and every cc-option probe
           # returns empty (surfacing as a bogus stackprotector error). Drop it.
           python3 /tmp/Patches/Fix/fix_clang_flags.py $GITHUB_WORKSPACE/device_kernel || true
-          grep -n "no-integrated-as" $GITHUB_WORKSPACE/device_kernel/Makefile || echo "=== -no-integrated-as gone"
+          grep -n "^CLANG_FLAGS.*-no-integrated-as" $GITHUB_WORKSPACE/device_kernel/Makefile || echo "=== -no-integrated-as gone"
+          grep -n "^KBUILD_AFLAGS += -integrated-as" $GITHUB_WORKSPACE/device_kernel/Makefile || echo "=== -integrated-as NOT forced"
+          # .weak memcpy + ENTRY(memcpy) is a weak->global binding upgrade that
+          # LLVM MC rejects ("changed binding to STB_GLOBAL").
+          python3 /tmp/Patches/Fix/fix_lib_asm_weak.py $GITHUB_WORKSPACE/device_kernel || true
           # clang IAS cannot parse GNU-as macro syntax ".macro name, arg=default"
           # (kernel 4.14 vdso gettimeofday.S uses it -> "too many positional arguments").
           # Rewrite macro definition + call sites to plain positional form.
