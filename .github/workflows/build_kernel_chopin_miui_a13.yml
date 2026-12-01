@@ -553,6 +553,12 @@ jobs:
             patch -p1 < 10_enable_susfs_for_ksu.patch || true
           fi
 
+          # Local fixups: the upstream 4.14 patch cannot match vendor-modified
+          # fs/readdir.c (compat_fillonedir) and fs/notify/fdinfo.c (inotify_fdinfo).
+          if [ -f /tmp/Patches/Fix/fix_susfs.py ]; then
+            python3 /tmp/Patches/Fix/fix_susfs.py || true
+          fi
+
       - name: Patch Kernel of Re:Kernel
         if: env.REKERNEL_ENABLE == 'true'
         run: |
