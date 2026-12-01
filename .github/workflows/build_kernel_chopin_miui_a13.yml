@@ -84,13 +84,15 @@ jobs:
       - name: Install necessary packages
         shell: bash
         run: |
-          # The build container is a bare ubuntu:20.04 image with NO ca-certificates,
-          # so every HTTPS mirror dies with "Certificate verification failed", and
-          # archive.ubuntu.com is frequently unreachable from the runner too.
-          # Strategy: disable TLS verification, then walk a list of source sets and
-          # stop at the first one whose apt index actually loads.
-          printf 'Acquire::https::Verify-Peer "false";\nAcquire::https::Verify-Host "false";\nAcquire::https::Verify "false";\n' \
-            > /etc/apt/apt.conf.d/99no-tls-verify
+          # The build container is a bare ubuntu:focal image with NO ca-certificates,
+          # so https mirrors warn "No system certificates available", and
+          # archive.ubuntu.com is simply unreachable from these runners.
+          # Do not "test" the index (apt-get update exits 0 even with an empty one,
+          # and apt-cache checks proved unreliable here). Instead install
+          # ca-certificates for real: if dpkg confirms it landed, the index is
+          # usable AND TLS is fixed for every later step.
+          printf 'Acquire::Retries "1";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' \
+            > /etc/apt/apt.conf.d/99build-timeouts
 
           use_sources() {
             scheme="$1"; host="$2"
@@ -99,54 +101,47 @@ jobs:
             rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
           }
 
-          # apt-get update exits 0 even when every InRelease fetch fails, leaving an
-          # empty index ("Unable to locate package tzdata"). So test the index, not
-          # the exit code: tzdata must have a real candidate version.
-          apt_ready() {
-            apt-cache policy tzdata 2>/dev/null | grep -qE 'Candidate: [0-9]'
-          }
-          apt_try() {
-            apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
-                    -o Acquire::Retries=1 update > /tmp/aptup.log 2>&1 || true
-            tail -3 /tmp/aptup.log || true
-            apt_ready
+          apt_bootstrap() {
+            apt-get update > /tmp/aptup.log 2>&1 || true
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              ca-certificates > /tmp/aptin.log 2>&1 || true
+            dpkg -s ca-certificates > /dev/null 2>&1
           }
 
           apt_ok=0
-          echo "== trying default sources =="
-          if apt_try; then
-            echo "== apt index OK via default =="
-            apt_ok=1
-          else
-            for cand in "https mirrors.aliyun.com" "http mirrors.aliyun.com" \
-                        "https mirrors.tuna.tsinghua.edu.cn" "http mirrors.tuna.tsinghua.edu.cn" \
-                        "https mirrors.ustc.edu.cn" "http mirrors.ustc.edu.cn" \
-                        "https mirrors.cloud.tencent.com" "http mirrors.cloud.tencent.com"; do
+          echo "== bootstrap attempt: default sources =="
+          if apt_bootstrap; then apt_ok=1; fi
+          if [ "$apt_ok" != "1" ]; then
+            for cand in "http mirrors.aliyun.com" "http mirrors.tuna.tsinghua.edu.cn" \
+                        "http mirrors.ustc.edu.cn" "http mirrors.cloud.tencent.com" \
+                        "https mirrors.cloud.tencent.com" "https mirrors.aliyun.com"; do
               set -- $cand
-              echo "== trying $1://$2 =="
+              echo "== bootstrap attempt: $1://$2 =="
               use_sources "$1" "$2"
-              if apt_try; then
-                echo "== apt index OK via $1://$2 =="
-                apt_ok=1
-                break
-              fi
+              if apt_bootstrap; then apt_ok=1; break; fi
+              tail -4 /tmp/aptup.log 2>/dev/null || true
+              tail -4 /tmp/aptin.log 2>/dev/null || true
             done
           fi
           if [ "$apt_ok" != "1" ]; then
-            echo "::error::no usable apt mirror found"
+            echo "::error::apt bootstrap failed (no mirror could install ca-certificates)"
             grep -rhs '^deb ' /etc/apt/sources.list || true
-            cat /tmp/aptup.log 2>/dev/null | tail -40 || true
+            tail -40 /tmp/aptup.log 2>/dev/null || true
+            tail -40 /tmp/aptin.log 2>/dev/null || true
             exit 1
           fi
+          echo "== apt bootstrap OK =="
           grep -rhs '^deb ' /etc/apt/sources.list | head -4 || true
 
           # Set locale
           ln -fs /usr/share/zoneinfo/America/New_York /etc/localtime
           DEBIAN_FRONTEND=noninteractive apt-get install tzdata lsb-release -y
-          dpkg-reconfigure --frontend noninteractive tzdata
+          dpkg-reconfigure --frontend noninteractive tzdata || true
 
-          lsb_release -a
-          UBUNTU_VERSION=$(lsb_release -sr)
+          lsb_release -a || true
+          . /etc/os-release
+          UBUNTU_VERSION="${VERSION_ID:-20.04}"
+          echo "UBUNTU_VERSION=$UBUNTU_VERSION"
 
           if [ $UBUNTU_VERSION == "22.04" ] || [ $UBUNTU_VERSION == "20.04" ]; then
             apt-get install git ccache automake flex lzop bison gperf build-essential zip curl zlib1g-dev g++-multilib libxml2-utils bzip2 libbz2-dev libbz2-1.0 libghc-bzlib-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng maven libssl-dev pwgen libswitch-perl policycoreutils minicom libxml-sax-base-perl libxml-simple-perl bc libc6-dev-i386 lib32ncurses5-dev libx11-dev lib32z-dev libgl1-mesa-dev xsltproc unzip device-tree-compiler wget curl -y
