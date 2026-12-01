@@ -84,6 +84,17 @@ jobs:
       - name: Install necessary packages
         shell: bash
         run: |
+          # GitHub runners intermittently lose TCP/80 to archive.ubuntu.com; apt then
+          # fails with "Unable to locate package tzdata" (empty index). Probe the
+          # host first and fall back to a mirror instead of burning a whole run.
+          if ! timeout 8 bash -c 'echo > /dev/tcp/archive.ubuntu.com/80' 2>/dev/null; then
+            echo "archive.ubuntu.com:80 unreachable -> switching to mirrors.aliyun.com"
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+              [ -f "$f" ] || continue
+              sed -i -E 's#https?://(archive|security)\.ubuntu\.com/ubuntu#https://mirrors.aliyun.com/ubuntu#g' "$f" || true
+            done
+            grep -rhs '^deb ' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | head -5 || true
+          fi
           apt-get update
 
           # Set locale
