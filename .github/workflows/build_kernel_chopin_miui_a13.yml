@@ -644,6 +644,12 @@ jobs:
           clang -c -x c /dev/null -o /tmp/nulltest.o >/tmp/n1 2>&1; echo "=== probe1-compile-devnull: rc=$? $(head -2 /tmp/n1 | tr '\n' ' ')"
           ( TMP=/tmp/tr.$$; clang -Werror -fstack-protector-strong -c -x c /dev/null -o "$TMP" ) >/tmp/n2 2>&1; echo "=== probe2-ccoption: rc=$? $(head -3 /tmp/n2 | tr '\n' ' ')"
           echo "=== stackprot: $(grep -s -c 'CC_STACKPROTECTOR_STRONG=y' $GITHUB_WORKSPACE/device_kernel/out/.config)"
+          # Vendor Makefile forces             CLANG_FLAGS += -no-integrated-as
+          # External GNU as in proton-clang rejects the -EL that clang derives from
+          # -mlittle-endian, so every -c compile fails and every cc-option probe
+          # returns empty (surfacing as a bogus stackprotector error). Drop it.
+          python3 /tmp/Patches/Fix/fix_clang_flags.py $GITHUB_WORKSPACE/device_kernel || true
+          grep -n "no-integrated-as" $GITHUB_WORKSPACE/device_kernel/Makefile || echo "=== -no-integrated-as gone"
           sh /tmp/Patches/Fix/probe_kbuild.sh || true
           cd $GITHUB_WORKSPACE/device_kernel/
           if [ -z "${{ env.GCC_32 }}" ] && [ -z "${{ env.GCC_64 }}" ]; then
