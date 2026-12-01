@@ -650,7 +650,11 @@ jobs:
           # returns empty (surfacing as a bogus stackprotector error). Drop it.
           python3 /tmp/Patches/Fix/fix_clang_flags.py $GITHUB_WORKSPACE/device_kernel || true
           grep -n "no-integrated-as" $GITHUB_WORKSPACE/device_kernel/Makefile || echo "=== -no-integrated-as gone"
-          sh /tmp/Patches/Fix/probe_kbuild.sh || true
+          # clang IAS cannot parse GNU-as macro syntax ".macro name, arg=default"
+          # (kernel 4.14 vdso gettimeofday.S uses it -> "too many positional arguments").
+          # Rewrite macro definition + call sites to plain positional form.
+          python3 /tmp/Patches/Fix/fix_vdso_asm.py $GITHUB_WORKSPACE/device_kernel || true
+          grep -n "clock_gettime_return" $GITHUB_WORKSPACE/device_kernel/arch/arm64/kernel/vdso/gettimeofday.S || true
           cd $GITHUB_WORKSPACE/device_kernel/
           if [ -z "${{ env.GCC_32 }}" ] && [ -z "${{ env.GCC_64 }}" ]; then
             make CC="clang" O=out ARCH=arm64 ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} ${{ env.DEFCONFIG_NAME }}
