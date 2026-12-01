@@ -633,6 +633,17 @@ jobs:
           (clang --version 2>&1 | head -n3) || true
           echo "=== probe-clang : $(clang -fstack-protector-strong -Werror -S -o /dev/null -xc /dev/null >/dev/null 2>&1 && echo OK || echo FAIL)"
           echo "=== probe-ccache: $(ccache clang -fstack-protector-strong -Werror -S -o /dev/null -xc /dev/null 2>&1 | head -2 || true)"
+          # /dev/null sanity: cc-option probes compile "-x c /dev/null" and redirect to /dev/null.
+          # If the device node is missing/broken every probe returns empty and kbuild reports a
+          # bogus "-fstack-protector-strong not supported by compiler".
+          if [ ! -c /dev/null ]; then
+            echo "=== /dev/null is NOT a char device, recreating"
+            rm -f /dev/null; mknod /dev/null c 1 3; chmod 666 /dev/null
+          fi
+          echo "=== devnull: $(ls -l /dev/null 2>&1) | type=$(stat -c %F /dev/null 2>&1)"
+          clang -c -x c /dev/null -o /tmp/nulltest.o >/tmp/n1 2>&1; echo "=== probe1-compile-devnull: rc=$? $(head -2 /tmp/n1 | tr '\n' ' ')"
+          ( TMP=/tmp/tr.$$; clang -Werror -fstack-protector-strong -c -x c /dev/null -o "$TMP" ) >/tmp/n2 2>&1; echo "=== probe2-ccoption: rc=$? $(head -3 /tmp/n2 | tr '\n' ' ')"
+          echo "=== stackprot: $(grep -s -c 'CC_STACKPROTECTOR_STRONG=y' $GITHUB_WORKSPACE/device_kernel/out/.config)"
           cd $GITHUB_WORKSPACE/device_kernel/
           if [ -z "${{ env.GCC_32 }}" ] && [ -z "${{ env.GCC_64 }}" ]; then
             make CC="clang" O=out ARCH=arm64 ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} ${{ env.DEFCONFIG_NAME }}
