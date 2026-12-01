@@ -6,6 +6,7 @@ env:
   PYTHON_VERSION: "3" # Only 2(Ubuntu 22.04) or 3(Any OS Versions).
   PACK_METHOD: "Anykernel3" # Anykernel3 need SOURCE and BRANCH, MKBOOTIMG needn't it.
   KERNELSU_METHOD: "manual" # shell, manual and only.
+  PURE_KERNEL: "true" # true = build a stock kernel with no KernelSU/susfs at all (diagnostic)
   PATCHES_SOURCE: "author/source" # [your_name]/[your_patch] -> gooder123/NonGKI_Patcher
   PATCHES_BRANCH: "branch" # [your_branch] -> main
   HOOK_METHOD: "normal" # manual hook method,can choice syscall and normal.
@@ -257,7 +258,9 @@ jobs:
             ARCH=arm
           fi
 
-          echo "CONFIG_KSU=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
+          if [[ "${{ env.PURE_KERNEL }}" != "true" ]]; then
+            echo "CONFIG_KSU=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
+          fi
           if [[ "${{ env.KERNELSU_SOURCE }}" == *rsuntk* ]] || [[ "${{ env.KERNELSU_SOURCE }}" == *SukiSU* ]]; then
             echo "CONFIG_KSU_MANUAL_HOOK=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
           fi
@@ -265,7 +268,7 @@ jobs:
             echo "CONFIG_KALLSYMS=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
             echo "CONFIG_KALLSYMS_ALL=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
           fi
-          if [[ "${{ env.SUSFS_ENABLE }}" == "true" ]]; then
+          if [[ "${{ env.SUSFS_ENABLE }}" == "true" && "${{ env.PURE_KERNEL }}" != "true" ]]; then
             echo "CONFIG_KSU_SUSFS=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
             echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
             echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> ./arch/$ARCH/configs/${{ env.DEFCONFIG_NAME }}
@@ -313,7 +316,9 @@ jobs:
           fi
           echo "PACK_METHOD=${{ env.PACK_METHOD }}" >> $GITHUB_ENV
 
-          if [[ ${{ env.KERNELSU_METHOD }} == "shell" ]]; then
+          if [[ "${{ env.PURE_KERNEL }}" == "true" ]]; then
+            echo "PURE_KERNEL=true : skipping KernelSU acquisition entirely"
+          elif [[ ${{ env.KERNELSU_METHOD }} == "shell" ]]; then
             if [[ "${{ env.KERNELSU_SOURCE }}" != *".sh" ]]; then
                 echo "You need to provide a link ending with .sh, not one ending with .git or any other extension !"
                 false
@@ -352,8 +357,12 @@ jobs:
             false
           fi
           echo "KERNELSU_METHOD=${{ env.KERNELSU_METHOD }}" >> $GITHUB_ENV
-          KSU_VERSION=$(cd ${{ env.KERNELSU_NAME }} && expr $(/usr/bin/git rev-list --count HEAD) + 10200)
-          echo "UPLOADNAME=-${{ env.KERNELSU_NAME }}_$KSU_VERSION" >> $GITHUB_ENV
+          if [[ "${{ env.PURE_KERNEL }}" == "true" ]]; then
+            echo "UPLOADNAME=-PURE" >> $GITHUB_ENV
+          else
+            KSU_VERSION=$(cd ${{ env.KERNELSU_NAME }} && expr $(/usr/bin/git rev-list --count HEAD) + 10200)
+            echo "UPLOADNAME=-${{ env.KERNELSU_NAME }}_$KSU_VERSION" >> $GITHUB_ENV
+          fi
 
           # KPM Checker
           if [[ -d "${{ env.KERNELSU_NAME }}/kernel/kpm" ]]; then
@@ -532,7 +541,7 @@ jobs:
           echo "LXC_ENABLE=lxc" >> $GITHUB_ENV
 
       - name: Patch Kernel of SUSFS
-        if: env.SUSFS_ENABLE == 'true'
+        if: env.SUSFS_ENABLE == 'true' && env.PURE_KERNEL != 'true'
         shell: bash
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
@@ -596,7 +605,7 @@ jobs:
           fi
 
       - name: Fixed Kernel Patch
-        if: env.SUSFS_ENABLE == 'true' && env.SUSFS_FIXED == 'true'
+        if: env.SUSFS_ENABLE == 'true' && env.SUSFS_FIXED == 'true' && env.PURE_KERNEL != 'true'
         shell: bash
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
@@ -605,7 +614,7 @@ jobs:
           patch -p1 < [patch_file].patch || true
 
       - name: Updated SUSFS Version
-        if: env.SUSFS_ENABLE == 'true' && env.SUSFS_UPDATE == 'true'
+        if: env.SUSFS_ENABLE == 'true' && env.SUSFS_UPDATE == 'true' && env.PURE_KERNEL != 'true'
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
           cp /tmp/Patches/Patch/susfs_upgrade_to_157.patch ./
