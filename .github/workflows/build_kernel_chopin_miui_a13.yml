@@ -669,6 +669,11 @@ jobs:
           python3 /tmp/Patches/Fix/fix_dupe_objs.py $GITHUB_WORKSPACE/device_kernel || true
           # clang folds "%s" formatting into stpcpy(), which 4.14 does not have.
           python3 /tmp/Patches/Fix/fix_stpcpy.py $GITHUB_WORKSPACE/device_kernel || true
+          # gz-trusty check_all_vqs() calls vring_interrupt(0, NULL) on the first
+          # kthread pass, before the virtio driver has created the queue.
+          # Fault at NULL+0x50 -> Oops -> mrdump/wdt reset (verified from pstore).
+          python3 /tmp/Patches/Fix/fix_trusty_vq_null.py $GITHUB_WORKSPACE/device_kernel || true
+          grep -n "unlikely(!tvdev->vrings" $GITHUB_WORKSPACE/device_kernel/drivers/misc/mediatek/geniezone/gz-trusty/trusty-virtio.c || true
           # clang IAS cannot parse GNU-as macro syntax ".macro name, arg=default"
           # (kernel 4.14 vdso gettimeofday.S uses it -> "too many positional arguments").
           # Rewrite macro definition + call sites to plain positional form.
