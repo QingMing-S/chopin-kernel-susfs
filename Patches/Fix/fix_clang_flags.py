@@ -91,9 +91,13 @@ if not did_warn:
         "\n" + WARN_MARK + "\n"
         "# Makefile:936-948 promotes these to -Werror=<name>; a later -Wno-error does\n"
         "# not cancel a per-diagnostic promotion on clang 13, so disable the\n"
-        "# diagnostics themselves.\n"
-        "KBUILD_CFLAGS += -Wno-error -Wno-strict-prototypes -Wno-implicit-int\n"
-        "KBUILD_CFLAGS += -Wno-incompatible-pointer-types -Wno-designated-init -Wno-date-time\n"
+        "# diagnostics themselves. Each flag is probed with cc-option: clang rejects\n"
+        "# unknown -Wno-* names outright (still fatal via -Werror=unknown-warning-option).\n"
+        "KBUILD_CFLAGS += $(call cc-option,-Wno-error)\n"
+        "KBUILD_CFLAGS += $(call cc-option,-Wno-strict-prototypes)\n"
+        "KBUILD_CFLAGS += $(call cc-option,-Wno-implicit-int)\n"
+        "KBUILD_CFLAGS += $(call cc-option,-Wno-incompatible-pointer-types)\n"
+        "KBUILD_CFLAGS += $(call cc-option,-Wno-unused-but-set-variable)\n"
     )
 
 open(path, "w", encoding="utf-8", newline="\n").write(body)
