@@ -15,6 +15,7 @@ does. Appended at EOF (top level) so no __HAVE_ARCH_* guard can swallow it.
 Idempotent.
 """
 import os
+import re
 import sys
 
 REL = "lib/string.c"
@@ -45,8 +46,12 @@ def main():
         print("  [skip] %s not found" % REL)
         return
     txt = open(path, encoding="utf-8", errors="surrogateescape").read()
-    if "stpcpy(char *dest" in txt:
-        print("  [ok] stpcpy already present in %s" % REL)
+    # Older MiCode trees have no stpcpy at all, newer trees (ChopinKernels T)
+    # already carry one with __restrict__ qualifiers. Match any *definition* of
+    # the symbol, not one exact spelling, otherwise we append a duplicate and
+    # clang dies with "redefinition of 'stpcpy'".
+    if re.search(r"^[ \t]*char[ \t]*\*[ \t]*stpcpy[ \t]*\(", txt, re.M):
+        print("  [ok] stpcpy already defined in %s" % REL)
         return
     if not txt.endswith("\n"):
         txt += "\n"
