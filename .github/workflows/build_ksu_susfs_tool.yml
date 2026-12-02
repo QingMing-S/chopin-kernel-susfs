@@ -56,8 +56,11 @@ jobs:
       - name: Compile static arm64 binary
         shell: bash
         run: |
+          # -include compat.h first: the > operator of bionic's struct stat
+          # spellings onto glibc, and provide PATH_MAX.
           aarch64-linux-gnu-gcc -O2 -s -static \
             -I susfs_tool_src/stub -D__USE_GNU \
+            -include susfs_tool_src/compat.h \
             susfs_tool_src/main.c -o /tmp/ksu_susfs
           file /tmp/ksu_susfs
           ls -l /tmp/ksu_susfs
