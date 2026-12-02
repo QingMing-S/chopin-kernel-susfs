@@ -1,0 +1,82 @@
+name: Build ksu_susfs tool + module
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'susfs_tool_src/**'
+      - 'susfs_module/**'
+      - '.github/workflows/build_ksu_susfs_tool.yml'
+
+env:
+  TOOL_URL: https://gitlab.com/simonpunk/susfs4ksu/-/raw/kernel-4.14/ksu_susfs/jni/main.c
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container: ubuntu:22.04
+    steps:
+      # The bare container has no ca-certificates, so https apt fails with
+      # "issuer is unknown"; start over plain http and install a real toolchain.
+      - name: Install aarch64 toolchain
+        shell: bash
+        run: |
+          printf 'Acquire::https::Verify-Peer "false";\nAcquire::https::Verify-Host "false";\nAcquire::Retries "1";\n' \
+            > /etc/apt/apt.conf.d/99no-tls-verify
+          ok=0
+          for m in http://mirrors.aliyun.com http://mirrors.tuna.tsinghua.edu.cn http://mirrors.ustc.edu.cn; do
+            printf 'deb %s/ubuntu/ jammy main universe\ndeb %s/ubuntu/ jammy-updates main universe\n' "$m" "$m" > /etc/apt/sources.list
+            rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+            echo "== $m =="
+            apt-get -o Acquire::http::Timeout=20 update >/tmp/u.log 2>&1 || true
+            if DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                 ca-certificates gcc-aarch64-linux-gnu libc6-dev-arm64-cross file zip >/tmp/i.log 2>&1; then
+              echo "== ok =="; ok=1; break
+            fi
+            tail -6 /tmp/i.log || true
+          done
+          [ "$ok" = "1" ] || { echo "::error::toolchain install failed"; exit 1; }
+          aarch64-linux-gnu-gcc --version | head -1
+
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream tool source
+        shell: bash
+        run: |
+          # Upstream stays authoritative; the committed copy is only a fallback
+          # so the build never hinges on GitLab being reachable.
+          if curl -fsSL --max-time 40 "$TOOL_URL" -o /tmp/main.c \
+             && grep -q 'CMD_SUSFS_ADD_SUS_PATH' /tmp/main.c; then
+            cp /tmp/main.c susfs_tool_src/main.c
+            echo "source: upstream"
+          else
+            echo "source: committed fallback"
+          fi
+
+      - name: Compile static arm64 binary
+        shell: bash
+        run: |
+          aarch64-linux-gnu-gcc -O2 -s -static \
+            -I susfs_tool_src/stub -D__USE_GNU \
+            susfs_tool_src/main.c -o /tmp/ksu_susfs
+          file /tmp/ksu_susfs
+          ls -l /tmp/ksu_susfs
+          grep -c 'CMD_SUSFS_ADD_SUS_PATH' susfs_tool_src/main.c
+
+      - name: Assemble module
+        shell: bash
+        run: |
+          mkdir -p out/tools
+          cp -r susfs_module/. out/
+          cp /tmp/ksu_susfs out/tools/ksu_susfs
+          chmod 0755 out out/tools out/tools/ksu_susfs out/service.sh out/customize.sh out/uninstall.sh
+          cd out && zip -r -9 ../susfs_config.zip . -x '*.git*'
+          cd ..
+          unzip -l susfs_config.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: susfs_config_module
+          path: |
+            susfs_config.zip
+            /tmp/ksu_susfs

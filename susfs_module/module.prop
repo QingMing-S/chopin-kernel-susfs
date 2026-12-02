@@ -1,0 +1,6 @@
+id=susfs_config
+name=susfs auto config
+version=v1.0
+versionCode=1
+author=QingMing-S
+description=Applies KernelSU+susfs SUS_PATH / SUS_KSTAT rules on every boot so /system/bin/su is invisible to the apps listed in targets.txt. Requires a kernel built with CONFIG_KSU_SUSFS.

@@ -1,0 +1,7 @@
+# One extra path per line. Everything here is hidden from non-root processes.
+# Lines starting with '#' and blank lines are ignored. Wildcards are not
+# expanded — list real paths only.
+#
+# Examples:
+# /data/local/tmp/roothelper
+# /sdcard/Android/data/com.example.suspicious
