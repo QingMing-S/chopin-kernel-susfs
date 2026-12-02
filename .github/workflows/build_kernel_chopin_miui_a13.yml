@@ -645,6 +645,10 @@ jobs:
         shell: bash
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
+          # Repair known context-conflict rejects before judging the tree.
+          if [ -f /tmp/Patches/Fix/fix_rej.py ]; then
+            python3 /tmp/Patches/Fix/fix_rej.py "$GITHUB_WORKSPACE/device_kernel" || true
+          fi
           mapfile -t REJ_FILES < <(find . -type f -name "*.rej")
           if [ ${#REJ_FILES[@]} -eq 0 ]; then
             echo "Your kernel have no any rej files."
