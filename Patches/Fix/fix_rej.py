@@ -60,6 +60,15 @@ if os.path.isfile(p):
         print("task_mmu.c already has susfs_def.h (ok)")
 
 # --- conflict 2 + cleanup -------------------------------------------------
+# The susfs sus_kstat hunk reaches task_mmu.c is a single self-contained hunk:
+# it only adds the susfs_def.h include wrapper. Once we have re-inserted that
+# include by hand above, the .rej is fully satisfied and must be removed —
+# otherwise the Patch Debugger step keeps flagging it forever.
+KSTAT_HUNK_MARKERS = (
+    "CONFIG_KSU_SUSFS_SUS_KSTAT",
+    "susfs_def.h",
+)
+
 for dirpath, _dirnames, filenames in os.walk(root):
     for name in filenames:
         if not name.endswith(".rej"):
@@ -69,8 +78,17 @@ for dirpath, _dirnames, filenames in os.walk(root):
         if "fts_521" in rel or "fts_lib/Makefile.rej" in rel:
             os.remove(full)
             changed.append("dropped dead patch: %s" % rel)
-        else:
-            print("UNHANDLED rej, leaving for the debugger: %s" % rel)
+            continue
+        if rel.endswith("fs/proc/task_mmu.c.rej"):
+            body = read(full)
+            # Only drop it when the whole rejected hunk is the include wrapper
+            # we already restored. Anything else stays for the debugger.
+            hunks = [l for l in body.splitlines() if l.startswith("@@")]
+            if len(hunks) == 1 and all(m in body for m in KSTAT_HUNK_MARKERS):
+                os.remove(full)
+                changed.append("resolved by hand-inserted include: %s" % rel)
+                continue
+        print("UNHANDLED rej, leaving for the debugger: %s" % rel)
 
 for c in changed:
     print("FIXED:", c)
