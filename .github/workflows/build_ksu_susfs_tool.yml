@@ -30,7 +30,7 @@ jobs:
             echo "== $m =="
             apt-get -o Acquire::http::Timeout=20 update >/tmp/u.log 2>&1 || true
             if DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                 ca-certificates gcc-aarch64-linux-gnu libc6-dev-arm64-cross file zip >/tmp/i.log 2>&1; then
+                 ca-certificates gcc-aarch64-linux-gnu libc6-dev-arm64-cross file zip unzip >/tmp/i.log 2>&1; then
               echo "== ok =="; ok=1; break
             fi
             tail -6 /tmp/i.log || true
